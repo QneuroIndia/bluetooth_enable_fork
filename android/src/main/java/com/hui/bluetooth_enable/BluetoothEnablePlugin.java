@@ -18,17 +18,14 @@ import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler;
 import io.flutter.plugin.common.MethodChannel.Result;
-import io.flutter.plugin.common.PluginRegistry.Registrar;
 import io.flutter.plugin.common.PluginRegistry.RequestPermissionsResultListener;
 import io.flutter.plugin.common.PluginRegistry.ActivityResultListener;
-import io.flutter.plugin.common.PluginRegistry;
 
 /**
  * FlutterBluePlugin
  */
-public class BluetoothEnablePlugin implements FlutterPlugin, ActivityAware, MethodCallHandler, ActivityResultListener, PluginRegistry.RequestPermissionsResultListener {
+public class BluetoothEnablePlugin implements FlutterPlugin, ActivityAware, MethodCallHandler, ActivityResultListener, RequestPermissionsResultListener {
     private static final String TAG = "BluetoothEnablePlugin";
-    private Registrar registrar;
     private Activity activity;
     private MethodChannel channel;
     private BluetoothManager mBluetoothManager;
@@ -38,28 +35,6 @@ public class BluetoothEnablePlugin implements FlutterPlugin, ActivityAware, Meth
     private static final int REQUEST_ENABLE_BLUETOOTH = 1;
     private static final int REQUEST_CODE_SCAN_ACTIVITY = 2777;
 
-    /**
-     * Plugin registration.
-     */
-    public static void registerWith(Registrar registrar) {
-        final BluetoothEnablePlugin instance = new BluetoothEnablePlugin(registrar);
-        registrar.addActivityResultListener(instance);
-        registrar.addRequestPermissionsResultListener(instance);
-    }
-
-    BluetoothEnablePlugin(Registrar r) {
-        this.registrar = r;
-        this.activity = r.activity();
-        this.channel = new MethodChannel(registrar.messenger(), "bluetooth_enable");
-        this.mBluetoothManager = (BluetoothManager) r.activity().getSystemService(Context.BLUETOOTH_SERVICE);
-        this.mBluetoothAdapter = mBluetoothManager.getAdapter();
-        channel.setMethodCallHandler(this);
-    }
-
-    public BluetoothEnablePlugin() {
-        this.onDetachedFromEngine(null);
-    }
-
 
     @Override
     public void onMethodCall(MethodCall call, Result result) {
@@ -67,13 +42,17 @@ public class BluetoothEnablePlugin implements FlutterPlugin, ActivityAware, Meth
             result.error("bluetooth_unavailable", "the device does not have bluetooth", null);
             return;
         }
+        if (activity == null) {
+            result.error("no_activity", "Activity not available", null);
+            return;
+        }
 
-        ActivityCompat.requestPermissions(this.activity,
-                new String[]{Manifest.permission.BLUETOOTH_CONNECT},
-                REQUEST_ENABLE_BLUETOOTH);
 
         switch (call.method) {
             case "enableBluetooth": {
+                ActivityCompat.requestPermissions(activity,
+                        new String[]{Manifest.permission.BLUETOOTH_CONNECT},
+                        REQUEST_ENABLE_BLUETOOTH);
                 Intent enableBtIntent = new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE);
                 activity.startActivityForResult(enableBtIntent, REQUEST_ENABLE_BLUETOOTH);
                 Log.d(TAG, "rdddesult: " + result);
@@ -170,58 +149,42 @@ public class BluetoothEnablePlugin implements FlutterPlugin, ActivityAware, Meth
         return false;
     }
 
-
-    /* FlutterPlugin implementation */
-
     @Override
-    public void onAttachedToEngine(FlutterPluginBinding binding) {
-        this.channel = new MethodChannel(binding.getBinaryMessenger(), "bluetooth_enable");
+    public void onAttachedToEngine(FlutterPlugin.FlutterPluginBinding binding) {
+        channel = new MethodChannel(binding.getBinaryMessenger(), "bluetooth_enable");
+        channel.setMethodCallHandler(this);
     }
 
     @Override
-    public void onDetachedFromEngine(FlutterPluginBinding binding) {
-        this.registrar = null;
-        this.activity = null;
-        this.channel = null;
-        this.mBluetoothAdapter = null;
-        this.mBluetoothManager = null;
+    public void onDetachedFromEngine(FlutterPlugin.FlutterPluginBinding binding) {
+        channel = null;
+        activity = null;
+        mBluetoothAdapter = null;
+        mBluetoothManager = null;
     }
-
-
-    /* ActivityAware implementation */
 
     @Override
     public void onAttachedToActivity(ActivityPluginBinding activityPluginBinding) {
-        this.initPluginFromPluginBinding(activityPluginBinding);
-    }
-
-    @Override
-    public void onReattachedToActivityForConfigChanges(ActivityPluginBinding activityPluginBinding) {
-        this.initPluginFromPluginBinding(activityPluginBinding);
-    }
-
-    private void initPluginFromPluginBinding(ActivityPluginBinding activityPluginBinding) {
-        this.activity = activityPluginBinding.getActivity();
-        this.mBluetoothManager = (BluetoothManager) this.activity.getSystemService(Context.BLUETOOTH_SERVICE);
-        this.mBluetoothAdapter = mBluetoothManager.getAdapter();
-
+        activity = activityPluginBinding.getActivity();
+        mBluetoothManager = (BluetoothManager) activity.getSystemService(Context.BLUETOOTH_SERVICE);
+        mBluetoothAdapter = mBluetoothManager.getAdapter();
         activityPluginBinding.addActivityResultListener(this);
         activityPluginBinding.addRequestPermissionsResultListener(this);
-
-        this.channel.setMethodCallHandler(this);
+        channel.setMethodCallHandler(this);
     }
 
     @Override
     public void onDetachedFromActivityForConfigChanges() {
-        this.releaseResources();
+        activity = null;
+    }
+
+    @Override
+    public void onReattachedToActivityForConfigChanges(ActivityPluginBinding activityPluginBinding) {
+        onAttachedToActivity(activityPluginBinding);
     }
 
     @Override
     public void onDetachedFromActivity() {
-        this.releaseResources();
-    }
-
-    private void releaseResources() {
-        this.activity.finish();
+        activity = null;
     }
 }
